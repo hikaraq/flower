@@ -1,431 +1,641 @@
+```html
 <!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Я люблю тебя</title>
+
 <style>
-*{margin:0;padding:0;box-sizing:border-box}
-html,body{width:100%;height:100%;overflow:hidden;background:#020105}
-canvas{display:block;width:100%;height:100%}
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #030106;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 </style>
 </head>
+
 <body>
 <canvas id="rose"></canvas>
 
 <script>
-const canvas=document.getElementById("rose");
-const ctx=canvas.getContext("2d",{alpha:false});
+"use strict";
 
-const TAU=Math.PI*2;
-const TEXT="я люблю тебя";
+const canvas = document.getElementById("rose");
+const ctx = canvas.getContext("2d", {alpha:false});
 
-let W,H,DPR,SIZE;
-let start=performance.now();
-let petals=[];
-let dust=[];
-let glyphs=[];
+const TAU = Math.PI * 2;
+const TEXT = "я люблю тебя";
 
-const layers=[
-  // Центральные закрученные лепестки
-  {count:5,base:.015,len:.27,width:.145,twist:2.5,z:.17,height:.19},
-  // Второй слой
-  {count:7,base:.075,len:.43,width:.19,twist:1.55,z:.105,height:.15},
-  // Средние раскрытые лепестки
-  {count:9,base:.16,len:.55,width:.225,twist:.75,z:.025,height:.105},
-  // Внешний слой
-  {count:11,base:.245,len:.57,width:.245,twist:.28,z:-.065,height:.07}
+let W, H, DPR, SIZE;
+let art;
+let artCtx;
+let dust = [];
+let start = performance.now();
+let lastFrame = 0;
+
+// =======================================
+// НАСТРОЙКИ
+// =======================================
+
+const CONFIG = {
+  text: "я люблю тебя",
+  background: "#030106",
+  fps: 30,
+  particles: 42
+};
+
+// Слои лепестков: от внешних к сердцевине.
+const LAYERS = [
+  {
+    count: 9,
+    radius: 0.105,
+    length: 0.43,
+    width: 0.205,
+    curl: 0.12,
+    z: 0
+  },
+  {
+    count: 9,
+    radius: 0.055,
+    length: 0.37,
+    width: 0.175,
+    curl: 0.23,
+    z: 1
+  },
+  {
+    count: 7,
+    radius: 0.015,
+    length: 0.285,
+    width: 0.135,
+    curl: 0.48,
+    z: 2
+  },
+  {
+    count: 5,
+    radius: 0.005,
+    length: 0.19,
+    width: 0.105,
+    curl: 0.78,
+    z: 3
+  }
 ];
 
-// =====================================
-// СОЗДАНИЕ ЛЕПЕСТКОВ
-// =====================================
+// =======================================
+// ГЕНЕРАЦИЯ ЛЕПЕСТКОВ
+// =======================================
 
-function buildRose(){
-  petals=[];
+function createPetals() {
+  const result = [];
 
-  layers.forEach((l,li)=>{
-    for(let i=0;i<l.count;i++){
-      const angle=TAU*i/l.count+li*.39;
+  LAYERS.forEach((layer, li) => {
+    for (let i = 0; i < layer.count; i++) {
 
-      petals.push({
-        ...l,
+      const angle =
+        TAU * i / layer.count +
+        li * 0.37 +
+        Math.sin(i * 4.17) * 0.075;
+
+      result.push({
+        ...layer,
         angle,
-        layer:li,
-        seed:i*17.31+li*43.2,
-        variation:Math.sin(i*8.13+li)*.12
+        layer: li,
+        seed: i * 12.71 + li * 31.9,
+
+        length: layer.length *
+          (0.91 + Math.random() * 0.17),
+
+        width: layer.width *
+          (0.90 + Math.random() * 0.18)
       });
     }
   });
+
+  return result;
 }
 
-// =====================================
-// ГЕОМЕТРИЯ ОДНОГО ЛЕПЕСТКА
-// =====================================
+let petals = createPetals();
 
-function surface(p,u,v,time){
+// =======================================
+// ФОРМА ЛЕПЕСТКА
+// =======================================
 
-  // Ширина: узкое основание,
-  // широкая середина и округлая вершина
-  const shape=Math.pow(Math.sin(Math.PI*u),.58);
-  const width=p.width*shape*(.55+.45*u);
+function petalCenter(p, u) {
 
-  // Скручивание лепестка
-  const twist=p.twist*(1-u);
+  const bend =
+    Math.sin(u * Math.PI * 0.85) *
+    p.curl * p.width * 0.7;
 
-  const angle=
-    p.angle+
-    twist+
-    .075*Math.sin(u*4+p.seed);
-
-  const radius=p.base+p.len*u;
-
-  // Поперечное отклонение
-  const side=v*width;
-
-  let x=radius*Math.cos(angle)-side*Math.sin(angle);
-  let y=radius*Math.sin(angle)+side*Math.cos(angle);
-
-  // Объёмная чашеобразная поверхность
-  let z=p.z+
-    p.height*Math.sin(Math.PI*u)*(1-v*v);
-
-  // Волнистые края
-  z+=.032*Math.pow(Math.abs(v),2.3)*
-    Math.sin(u*9+p.seed);
-
-  // Небольшой загиб краёв внутрь
-  z+=.018*Math.cos(v*Math.PI*.85)*u;
-
-  // Живая асимметрия
-  x+=p.variation*u*u*.08;
-  y+=.012*Math.sin(u*7+p.seed);
-
-  // Медленное движение лепестков
-  const sway=Math.sin(time*.65+p.seed)*.008;
-  x+=sway*u;
-  y+=sway*u*.7;
-
-  return{x,y,z};
-}
-
-// =====================================
-// ПЕРСПЕКТИВА
-// =====================================
-
-function project(p,rotation,pitch,scale){
-
-  const ca=Math.cos(rotation);
-  const sa=Math.sin(rotation);
-
-  const x=p.x*ca-p.y*sa;
-  const y0=p.x*sa+p.y*ca;
-
-  const y=y0*Math.cos(pitch)-p.z*Math.sin(pitch);
-  const z=y0*Math.sin(pitch)+p.z*Math.cos(pitch);
-
-  const perspective=1/(1+z*.13);
-
-  return{
-    x:W/2+x*scale*perspective,
-    y:H*.475+y*scale*perspective,
-    z
+  return {
+    x: p.length * u,
+    y: bend + Math.sin(u * 4 + p.seed) * 0.008 * SIZE
   };
 }
 
-// =====================================
-// ЦВЕТОВАЯ МОДЕЛЬ
-// =====================================
+function petalWidth(p, u) {
 
-function petalColor(p,u,v,time){
+  return p.width *
+    Math.pow(Math.sin(Math.PI * u), 0.66) *
+    (0.72 + 0.35 * u);
+}
 
-  const edge=Math.abs(v);
+function petalEdge(p, u, side) {
 
-  const light=
-    .5+
-    .25*Math.cos(v*2.5)+
-    .25*Math.sin(u*5+p.seed);
+  const center = petalCenter(p, u);
 
-  const highlight=
-    Math.exp(-Math.pow((v+.3)*3,2))*
-    Math.pow(Math.sin(Math.PI*u),.7);
+  const width = petalWidth(p, u);
 
-  let r,g,b;
+  const wave =
+    Math.sin(u * 12 + p.seed) *
+    width * 0.045;
 
-  if(highlight>.67){
-    r=255;g=225;b=248;
-  }else if(light>.64){
-    r=255;g=105;b=190;
-  }else if(light>.4){
-    r=230;g=48;b=139;
-  }else{
-    r=155;g=15;b=80;
+  return {
+    x: center.x,
+    y: center.y + side * (width + wave)
+  };
+}
+
+// =======================================
+// РИСОВАНИЕ КОНТУРА
+// =======================================
+
+function makePetalPath(c, p) {
+
+  const L = p.length;
+  const w = p.width;
+
+  c.beginPath();
+  c.moveTo(0, 0);
+
+  // Левая сторона лепестка
+  c.bezierCurveTo(
+    L * 0.14, -w * 0.65,
+    L * 0.49, -w * 1.18,
+    L * 0.80, -w * 0.76
+  );
+
+  // Загнутая округлая верхушка
+  c.bezierCurveTo(
+    L * 1.04, -w * 0.48,
+    L * 1.09, w * 0.36,
+    L * 0.81, w * 0.72
+  );
+
+  // Правая сторона
+  c.bezierCurveTo(
+    L * 0.48, w * 1.16,
+    L * 0.16, w * 0.67,
+    0, 0
+  );
+
+  c.closePath();
+}
+
+// =======================================
+// ПОВЕРХНОСТЬ ЛЕПЕСТКА
+// =======================================
+
+function drawPetalSurface(c, p, fontSize) {
+
+  const L = p.length;
+  const w = p.width;
+
+  c.save();
+
+  makePetalPath(c, p);
+  c.clip();
+
+  // Очень слабый базовый оттенок.
+  // Основная поверхность создаётся текстом.
+  const base = c.createLinearGradient(
+    0, -w, L, w
+  );
+
+  base.addColorStop(0, "rgba(255,70,155,.08)");
+  base.addColorStop(.5, "rgba(180,15,85,.09)");
+  base.addColorStop(1, "rgba(255,90,175,.04)");
+
+  c.fillStyle = base;
+  c.fillRect(-5, -w * 1.5, L + 15, w * 3);
+
+  // Текстовые строки следуют изгибу лепестка.
+  const rows = 9;
+
+  c.font = `bold ${fontSize}px Georgia, serif`;
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+
+  for (let r = 0; r < rows; r++) {
+
+    const v = -0.87 + r / (rows - 1) * 1.74;
+
+    // Строки не должны быть прямыми.
+    const offset = (r % 2) * L * 0.065;
+
+    for (let k = 0; k < 4; k++) {
+
+      const u = 0.16 + k * 0.205;
+
+      const center = petalCenter(p, u);
+
+      const width = petalWidth(p, u);
+
+      const x = center.x + offset * 0.25;
+
+      const y =
+        center.y +
+        v * width +
+        Math.sin(u * 8 + p.seed) * 2;
+
+      const edge = Math.abs(v);
+
+      const light =
+        Math.max(
+          0,
+          1 - Math.abs(v + 0.26) * 1.65
+        );
+
+      const isHighlight = light > 0.78;
+
+      c.save();
+
+      c.translate(x, y);
+
+      c.rotate(
+        0.12 * Math.sin(u * 5 + p.seed) +
+        p.curl * 0.11
+      );
+
+      if (isHighlight) {
+        c.fillStyle = "rgba(255,235,250,.95)";
+        c.shadowColor = "#fff0fa";
+        c.shadowBlur = 5;
+      } else if (p.layer < 2) {
+        c.fillStyle =
+          `rgba(255,${100 + light * 75},${180 + light * 65},${0.83 - edge * .15})`;
+        c.shadowColor = "#ff45aa";
+        c.shadowBlur = 2;
+      } else {
+        c.fillStyle =
+          `rgba(225,${45 + light * 85},${125 + light * 75},${0.85 - edge * .15})`;
+        c.shadowColor = "#ff2698";
+        c.shadowBlur = 2.5;
+      }
+
+      c.fillText(TEXT, 0, 0);
+
+      c.restore();
+    }
   }
 
-  return{
-    color:`rgb(${r},${g},${b})`,
-    alpha:.66+light*.3,
-    glow:highlight*5
-  };
+  // Центральная складка лепестка.
+  c.beginPath();
+  c.moveTo(L * 0.12, 0);
+  c.bezierCurveTo(
+    L * 0.36, -w * 0.12,
+    L * 0.66, -w * 0.12,
+    L * 0.91, -w * 0.05
+  );
+
+  c.strokeStyle = "rgba(255,210,240,.20)";
+  c.lineWidth = 1.1;
+  c.shadowColor = "#ff9bd0";
+  c.shadowBlur = 5;
+  c.stroke();
+
+  c.restore();
+
+  // Тонкий контур лепестка.
+  c.save();
+
+  makePetalPath(c, p);
+
+  c.strokeStyle = "rgba(255,115,185,.32)";
+  c.lineWidth = 1.1;
+  c.shadowColor = "#ff329e";
+  c.shadowBlur = 5;
+  c.stroke();
+
+  c.restore();
 }
 
-// =====================================
-// ТЕКСТ НА ПОВЕРХНОСТИ
-// =====================================
+// =======================================
+// ОТРИСОВКА ОДНОГО ЛЕПЕСТКА
+// =======================================
 
-function buildGlyphs(time,rotation,pitch,scale){
+function drawPetal(c, p, scale, rotation, fontSize) {
 
-  glyphs=[];
+  const centerX =
+    p.radius * scale * Math.cos(p.angle);
 
-  petals.forEach((p,index)=>{
+  const centerY =
+    p.radius * scale * Math.sin(p.angle);
 
-    // Внутренние лепестки плотнее
-    const rows=p.layer===0?5:6;
-    const cols=p.layer===0?4:5;
+  c.save();
 
-    for(let r=0;r<rows;r++){
+  c.translate(centerX, centerY);
 
-      const v=-.84+r/(rows-1)*1.68;
+  c.rotate(
+    p.angle +
+    rotation +
+    Math.sin(p.seed) * 0.035
+  );
 
-      for(let c=0;c<cols;c++){
+  // Размеры задаются относительно цветка.
+  c.scale(scale, scale);
 
-        const u=.13+c/(cols-1)*.74;
+  // Основание лепестка слегка затемнено.
+  c.save();
 
-        const point=surface(p,u,v,time);
-        const pos=project(point,rotation,pitch,scale);
+  const shadow = c.createRadialGradient(
+    0, 0, 0,
+    0, 0, p.length * 0.8
+  );
 
-        const next=project(
-          surface(p,u+.008,v,time),
-          rotation,pitch,scale
-        );
+  shadow.addColorStop(0, "rgba(30,0,18,.22)");
+  shadow.addColorStop(1, "rgba(30,0,18,0)");
 
-        const angle=Math.atan2(
-          next.y-pos.y,
-          next.x-pos.x
-        );
+  c.fillStyle = shadow;
+  c.beginPath();
+  c.arc(0, 0, p.length * 0.8, 0, TAU);
+  c.fill();
 
-        const colors=petalColor(p,u,v,time);
+  c.restore();
 
-        glyphs.push({
-          x:pos.x,
-          y:pos.y,
-          z:pos.z,
-          angle,
-          color:colors.color,
-          alpha:colors.alpha,
-          glow:colors.glow,
-          index,
-          u,
-          v
-        });
-      }
+  drawPetalSurface(c, p, fontSize);
+
+  c.restore();
+}
+
+// =======================================
+// СЕРДЦЕВИНА
+// =======================================
+
+function drawCenter(c, scale) {
+
+  const radius = scale * 0.065;
+
+  const g = c.createRadialGradient(
+    0, 0, 0,
+    0, 0, radius
+  );
+
+  g.addColorStop(0, "#10020b");
+  g.addColorStop(.45, "#29051a");
+  g.addColorStop(.8, "#9d1758");
+  g.addColorStop(1, "rgba(255,55,145,0)");
+
+  c.fillStyle = g;
+
+  c.beginPath();
+  c.arc(0, 0, radius, 0, TAU);
+  c.fill();
+
+  // Небольшая закрученная сердцевина.
+  for (let i = 0; i < 42; i++) {
+
+    const u = i / 42;
+
+    const a = u * TAU * 2.7;
+    const r = radius * (0.1 + u * 0.8);
+
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r * 0.75;
+
+    c.save();
+    c.translate(x, y);
+    c.rotate(a + Math.PI / 2);
+
+    c.font = `${Math.max(5, scale * .012)}px Georgia`;
+    c.fillStyle = `rgba(255,${125 + u * 80},${190 + u * 50},.9)`;
+
+    c.fillText(TEXT[i % TEXT.length], 0, 0);
+
+    c.restore();
+  }
+}
+
+// =======================================
+// СОЗДАНИЕ РОЗЫ В БУФЕРЕ
+// =======================================
+
+function buildArtwork() {
+
+  art = document.createElement("canvas");
+
+  art.width = Math.round(W * DPR);
+  art.height = Math.round(H * DPR);
+
+  artCtx = art.getContext("2d");
+
+  artCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const c = artCtx;
+
+  const scale = SIZE * 0.96;
+
+  const fontSize = Math.max(
+    5.5,
+    Math.min(8.5, SIZE * .022)
+  );
+
+  c.clearRect(0, 0, W, H);
+
+  // Мягкий ореол.
+  const halo = c.createRadialGradient(
+    W / 2, H * .48, scale * .12,
+    W / 2, H * .48, scale * 1.15
+  );
+
+  halo.addColorStop(0, "rgba(255,30,135,.10)");
+  halo.addColorStop(.5, "rgba(130,0,65,.035)");
+  halo.addColorStop(1, "rgba(0,0,0,0)");
+
+  c.fillStyle = halo;
+  c.fillRect(0, 0, W, H);
+
+  // Сначала внешние слои.
+  const ordered = [...petals].sort(
+    (a, b) => a.layer - b.layer
+  );
+
+  // Внутри слоя дальние лепестки рисуем первыми.
+  ordered.sort((a, b) => {
+    if (a.layer !== b.layer) {
+      return a.layer - b.layer;
     }
+    return Math.sin(a.angle) - Math.sin(b.angle);
   });
 
-  // Правильное перекрытие по глубине
-  glyphs.sort((a,b)=>a.z-b.z);
-}
+  c.save();
+  c.translate(W / 2, H * .48);
 
-// =====================================
-// РИСОВАНИЕ ЛЕПЕСТКОВ
-// =====================================
-
-function drawPetals(time,rotation,pitch,scale){
-
-  buildGlyphs(time,rotation,pitch,scale);
-
-  const fontSize=Math.max(6,Math.min(10,scale*.026));
-
-  ctx.font=`bold ${fontSize}px Georgia,serif`;
-  ctx.textAlign="center";
-  ctx.textBaseline="middle";
-
-  for(const g of glyphs){
-
-    ctx.save();
-
-    ctx.translate(g.x,g.y);
-    ctx.rotate(g.angle);
-
-    ctx.globalAlpha=g.alpha;
-    ctx.fillStyle=g.color;
-
-    ctx.shadowColor=g.glow>1?"#fff0fa":"#ff258e";
-    ctx.shadowBlur=g.glow;
-
-    ctx.fillText(TEXT,0,0);
-
-    ctx.restore();
+  for (const p of ordered) {
+    drawPetal(c, p, scale, 0, fontSize);
   }
+
+  drawCenter(c, scale);
+
+  c.restore();
 }
 
-// =====================================
-// ЦЕНТР РОЗЫ
-// =====================================
-
-function drawCenter(time,rotation,pitch,scale){
-
-  const cx=W/2;
-  const cy=H*.475;
-
-  // Глубокая тёмная сердцевина
-  const hole=ctx.createRadialGradient(
-    cx,cy,0,
-    cx,cy,scale*.115
-  );
-
-  hole.addColorStop(0,"rgba(3,0,6,.98)");
-  hole.addColorStop(.55,"rgba(15,0,12,.94)");
-  hole.addColorStop(.85,"rgba(100,5,50,.35)");
-  hole.addColorStop(1,"rgba(255,30,140,0)");
-
-  ctx.fillStyle=hole;
-  ctx.beginPath();
-  ctx.arc(cx,cy,scale*.115,0,TAU);
-  ctx.fill();
-
-  // Текстовая спираль
-  for(let i=0;i<120;i++){
-
-    const u=i/120;
-    const angle=u*TAU*3.7+time*.10;
-    const radius=scale*(.009+u*.083);
-
-    const x=cx+Math.cos(angle)*radius;
-    const y=cy+Math.sin(angle)*radius*.73;
-
-    ctx.save();
-    ctx.translate(x,y);
-    ctx.rotate(angle+Math.PI/2);
-
-    ctx.font=`bold ${Math.max(5,scale*.018)}px Georgia`;
-    ctx.fillStyle=`rgba(255,${90+u*130},${160+u*90},${.48+u*.48})`;
-    ctx.fillText(TEXT[i%TEXT.length],0,0);
-
-    ctx.restore();
-  }
-}
-
-// =====================================
-// МЯГКОЕ СВЕЧЕНИЕ
-// =====================================
-
-function drawGlow(time,scale){
-
-  const pulse=.5+.5*Math.sin(time*1.25);
-
-  const g=ctx.createRadialGradient(
-    W/2,H*.475,scale*.1,
-    W/2,H*.475,scale*1.15
-  );
-
-  g.addColorStop(0,`rgba(255,30,135,${.09+pulse*.035})`);
-  g.addColorStop(.5,"rgba(100,0,55,.035)");
-  g.addColorStop(1,"rgba(0,0,0,0)");
-
-  ctx.fillStyle=g;
-  ctx.fillRect(0,0,W,H);
-}
-
-// =====================================
+// =======================================
 // ЧАСТИЦЫ
-// =====================================
+// =======================================
 
-function createDust(){
+function createDust() {
 
-  dust=[];
+  dust = [];
 
-  for(let i=0;i<55;i++){
+  for (let i = 0; i < CONFIG.particles; i++) {
+
     dust.push({
-      x:Math.random(),
-      y:Math.random(),
-      size:.5+Math.random()*1.5,
-      speed:.008+Math.random()*.018,
-      phase:Math.random()*TAU
+      x: Math.random() * W,
+      y: Math.random() * H,
+      size: .5 + Math.random() * 1.5,
+      speed: 3 + Math.random() * 9,
+      phase: Math.random() * TAU
     });
   }
 }
 
-function drawDust(time){
+function drawDust(time) {
 
-  ctx.shadowColor="#ff50b5";
-  ctx.shadowBlur=8;
+  ctx.save();
 
-  for(const p of dust){
+  for (const p of dust) {
 
-    const x=p.x*W+Math.sin(time*p.speed*4+p.phase)*12;
-    const y=((p.y*H-time*p.speed*12)%H+H)%H;
+    const y =
+      (p.y - time * p.speed + H) % H;
 
-    const alpha=.15+.3*(.5+.5*Math.sin(time+p.phase));
+    const x =
+      p.x + Math.sin(time * .35 + p.phase) * 10;
 
-    ctx.fillStyle=`rgba(255,190,230,${alpha})`;
+    const alpha =
+      .12 + .28 *
+      (.5 + .5 * Math.sin(time * 1.4 + p.phase));
+
     ctx.beginPath();
-    ctx.arc(x,y,p.size,0,TAU);
+    ctx.arc(x, y, p.size, 0, TAU);
+
+    ctx.fillStyle =
+      `rgba(255,185,225,${alpha})`;
+
+    ctx.shadowColor = "#ff55b5";
+    ctx.shadowBlur = 7;
     ctx.fill();
   }
 
-  ctx.shadowBlur=0;
+  ctx.restore();
 }
 
-// =====================================
-// ЗАПУСК
-// =====================================
+// =======================================
+// ЛЁГКАЯ АНИМАЦИЯ
+// =======================================
 
-function resize(){
+function frame(now) {
 
-  W=innerWidth;
-  H=innerHeight;
+  requestAnimationFrame(frame);
 
-  DPR=Math.min(devicePixelRatio||1,1.5);
+  // Ограничиваем частоту обновления.
+  if (now - lastFrame < 1000 / CONFIG.fps) return;
 
-  canvas.width=Math.round(W*DPR);
-  canvas.height=Math.round(H*DPR);
+  lastFrame = now;
 
-  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const time = (now - start) / 1000;
 
-  SIZE=Math.min(W,H)*.43;
+  ctx.fillStyle = CONFIG.background;
+  ctx.fillRect(0, 0, W, H);
 
-  buildRose();
-}
+  // Дыхание света.
+  const pulse = .5 + .5 * Math.sin(time * 1.1);
 
-function frame(now){
+  const glow = ctx.createRadialGradient(
+    W / 2, H * .48, 0,
+    W / 2, H * .48, SIZE * 1.15
+  );
 
-  const time=(now-start)/1000;
+  glow.addColorStop(
+    0,
+    `rgba(255,35,145,${.045 + pulse * .025})`
+  );
 
-  ctx.fillStyle="#020105";
-  ctx.fillRect(0,0,W,H);
+  glow.addColorStop(1, "rgba(255,20,100,0)");
 
-  const scale=SIZE*(1+.009*Math.sin(time*.9));
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
 
-  drawGlow(time,scale);
+  // Плавное появление.
+  const reveal = Math.min(1, time / 2.5);
 
-  // Более заметное, но медленное движение
-  const rotation=Math.sin(time*.22)*.12;
-  const pitch=.35+Math.sin(time*.17)*.035;
+  const alpha =
+    reveal * reveal * (3 - 2 * reveal);
 
-  // Плавное появление
-  const reveal=Math.min(1,time/2.5);
+  // Лёгкое движение всей композиции.
+  const movement =
+    Math.sin(time * .42) * 2.5;
 
   ctx.save();
-  ctx.globalAlpha=reveal*reveal*(3-2*reveal);
 
-  drawPetals(time,rotation,pitch,scale);
-  drawCenter(time,rotation,pitch,scale);
+  ctx.globalAlpha = alpha;
+
+  ctx.translate(0, movement);
+
+  // Готовая роза. Никаких тысяч вычислений здесь.
+  ctx.drawImage(art, 0, 0, W, H);
 
   ctx.restore();
 
   drawDust(time);
-
-  requestAnimationFrame(frame);
 }
 
-window.addEventListener("resize",resize);
+// =======================================
+// РАЗМЕРЫ И ЗАПУСК
+// =======================================
+
+function resize() {
+
+  W = window.innerWidth;
+  H = window.innerHeight;
+
+  DPR = Math.min(
+    window.devicePixelRatio || 1,
+    1.5
+  );
+
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  SIZE = Math.min(W, H) * .43;
+
+  petals = createPetals();
+
+  buildArtwork();
+  createDust();
+}
+
+window.addEventListener("resize", resize);
 
 resize();
-createDust();
 
 requestAnimationFrame(frame);
 
 </script>
 </body>
 </html>
+```
