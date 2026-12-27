@@ -1,114 +1,202 @@
+
 <!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#08030b">
-<title>Азалия — я люблю тебя</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Азалия</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08030b;color:#fff;font-family:Georgia,serif}
-body{background:radial-gradient(ellipse at 50% 43%,#35102b 0%,#160817 42%,#08030b 78%)}
-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.52) 100%)}
-.ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 30px) 18px calc(env(safe-area-inset-bottom) + 24px);pointer-events:none;text-align:center}
-h1{font-size:clamp(25px,7vw,38px);font-weight:normal;letter-spacing:.08em;margin:0;color:#ffe3f1;text-shadow:0 0 18px #ff5bb5,0 0 38px #d21a80}
-.sub{margin-top:9px;font:11px/1.5 system-ui,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:#eabbd6;opacity:.8}
-.bottom{font:13px system-ui,sans-serif;letter-spacing:.06em;color:#f4c9df;text-shadow:0 0 12px #ff4ba8;opacity:.9}
-button{pointer-events:auto;border:1px solid rgba(255,190,224,.55);border-radius:999px;background:rgba(91,16,65,.36);color:#ffe7f3;padding:12px 23px;font:13px system-ui,sans-serif;letter-spacing:.08em;margin-top:13px;backdrop-filter:blur(8px)}
-button:active{transform:scale(.97)}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+body{touch-action:manipulation}
+canvas{display:block;width:100vw;height:100dvh;background:#000}
 </style>
 </head>
 <body>
-<canvas id="scene"></canvas><div class="vignette"></div>
-<div class="ui">
-  <div><h1>Азалия</h1><div class="sub">маленький цветок для тебя</div></div>
-  <div class="bottom">я люблю тебя <br><button id="again">РАСКРЫТЬ ЦВЕТОК ЕЩЁ РАЗ</button></div>
-</div>
+<canvas id="flower"></canvas>
 <script>
-(() => {
-const tg=window.Telegram?.WebApp;
-if(tg){tg.ready();try{tg.expand();tg.setHeaderColor('#160817');tg.setBackgroundColor('#08030b');}catch(e){}}
-const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d');
-let w,h,dpr,particles=[],start=performance.now(),burst=0;
-const phrase='я люблю тебя';
-function resize(){
- dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;
- canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
- ctx.setTransform(dpr,0,0,dpr,0,0);makeFlower();
-}
-function makeFlower(){
- particles=[];
- const cx=w/2,cy=h*.51,scale=Math.min(w/390,h/690)*1.0;
- // Five broad, softly pointed azalea petals, with overlapping layers.
- const petals=5;
- for(let layer=0;layer<3;layer++){
-  const count=layer===0?620:layer===1?420:260;
-  for(let i=0;i<count;i++){
-   const p=i/count, petal=Math.floor(Math.random()*petals);
-   const a=(petal/petals)*Math.PI*2-Math.PI/2;
-   const t=Math.sqrt(Math.random());
-   const spread=(Math.random()-.5)*.88;
-   const ang=a+spread;
-   const len=(82+layer*16)*scale*t;
-   const side=Math.sin(spread)*len*.72;
-   const x=cx+Math.cos(ang)*len + Math.cos(a+Math.PI/2)*side;
-   const y=cy+Math.sin(ang)*len*.72 + Math.sin(a+Math.PI/2)*side;
-   // Pull the outer edge into a gentle scalloped petal tip.
-   const dx=x-cx,dy=y-cy;
-   particles.push({x,y,ox:x,oy:y,phase:Math.random()*6.28,
-    size:9+Math.random()*2.2,layer,dx,dy,
-    hue:Math.random()*24,alpha:.64+Math.random()*.36});
+(()=>{
+ const tg=window.Telegram?.WebApp;
+ if(tg){
+  tg.ready();
+  try{
+   tg.expand();
+   tg.setBackgroundColor("#000000");
+   tg.setHeaderColor("#000000");
+  }catch(e){}
+ }
+
+ const c=document.getElementById('flower');
+ const g=c.getContext('2d',{alpha:false});
+ let W,H,D,pts=[],stars=[],last=0,rot=0;
+ const phrase="я люблю тебя";
+ const rand=(a,b)=>a+Math.random()*(b-a);
+
+ function resize(){
+  D=Math.min(devicePixelRatio||1,2);
+  W=innerWidth;H=innerHeight;
+  c.width=Math.round(W*D);
+  c.height=Math.round(H*D);
+  g.setTransform(D,0,0,D,0,0);
+  build();
+ }
+
+ function build(){
+  pts=[];stars=[];
+  const S=Math.min(W/390,H/700);
+  const petals=5;
+
+  for(let k=0;k<petals;k++){
+   const base=k*Math.PI*2/petals-Math.PI/2;
+   const rows=49,cols=43;
+
+   for(let i=0;i<rows;i++){
+    const u=(i+.35)/rows;
+
+    for(let j=0;j<cols;j++){
+     const v=(j/(cols-1))*2-1;
+     if(Math.random()<.13)continue;
+
+     const width=(8+52*Math.pow(u,.72))*
+       Math.pow(Math.sin(Math.PI*u*.88),.48);
+
+     const edge=1-.12*Math.pow(Math.abs(v),5);
+     const lateral=v*width*edge;
+     const radius=13+119*u;
+     const a=base+lateral/(radius+22);
+
+     const x=Math.cos(a)*radius-Math.sin(a)*lateral;
+     const y=Math.sin(a)*radius+Math.cos(a)*lateral;
+
+     const z=10+31*Math.sin(Math.PI*u*.88)
+       +17*(1-v*v)+8*Math.cos(v*3.1+u*5);
+
+     const curl=Math.pow(u,3)*Math.pow(Math.abs(v),2)*13;
+
+     pts.push({
+      x:x*S,
+      y:y*S,
+      z:(z+curl)*S,
+      tone:Math.random(),
+      size:rand(4.0,6.1)*S,
+      phase:rand(0,6.28),
+      word:Math.random()
+     });
+    }
+   }
+  }
+
+  for(let i=0;i<520;i++){
+   const a=rand(0,Math.PI*2);
+   const r=Math.sqrt(Math.random())*23*S;
+   pts.push({
+    x:Math.cos(a)*r,
+    y:Math.sin(a)*r,
+    z:rand(23,49)*S,
+    tone:Math.random()*.55,
+    size:rand(4.3,6.2)*S,
+    phase:rand(0,6.28),
+    word:Math.random()
+   });
+  }
+
+  for(let i=0;i<95;i++){
+   stars.push({
+    a:rand(0,6.28),
+    r:rand(150,205)*S,
+    p:rand(0,6.28),
+    s:rand(.35,1.25)
+   });
   }
  }
- // Bright center and a few fine pollen sparks.
- for(let i=0;i<130;i++){
-  const a=Math.random()*Math.PI*2,r=Math.random()*23*scale;
-  const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;
-  particles.push({x,y,ox:x,oy:y,phase:Math.random()*6.28,size:9+Math.random()*2,layer:3,hue:35+Math.random()*18,alpha:.8+Math.random()*.2});
- }
-}
-function draw(now){
- const time=(now-start)/1000;
- ctx.clearRect(0,0,w,h);
- const cx=w/2,cy=h*.51,scale=Math.min(w/390,h/690);
- // soft luminous halo
- const halo=ctx.createRadialGradient(cx,cy,4,cx,cy,190*scale);
- halo.addColorStop(0,'rgba(255,95,181,.18)');halo.addColorStop(1,'rgba(255,30,140,0)');
- ctx.fillStyle=halo;ctx.fillRect(0,0,w,h);
- for(const p of particles){
-  const pulse=1+Math.sin(time*2.1+p.phase)*.055;
-  const rot=Math.sin(time*.32)*.055;
-  const x=cx+(p.dx*Math.cos(rot)-p.dy*Math.sin(rot))*pulse;
-  const y=cy+(p.dx*Math.sin(rot)+p.dy*Math.cos(rot))*pulse;
-  const twinkle=.72+.28*Math.sin(time*3+p.phase);
-  let color;
-  if(p.layer===3) color=`rgba(255,239,174,${p.alpha*twinkle})`;
-  else {
-   const light= p.layer===0? '#ff9bcf' : p.layer===1?'#ff65b1':'#ed3c99';
-   color=light;
+
+ function frame(t){
+  const dt=Math.min(.04,(t-last)/1000||.016);
+  last=t;
+  rot+=dt*.17;
+
+  g.fillStyle="#000";
+  g.fillRect(0,0,W,H);
+
+  const S=Math.min(W/390,H/700);
+  const cx=W/2,cy=H*.51;
+  const rx=Math.sin(rot*.55)*.17;
+  const ry=rot;
+  const cr=Math.cos(ry),sr=Math.sin(ry);
+  const cxr=Math.cos(rx),sxr=Math.sin(rx);
+  const focal=560*S;
+
+  const projected=[];
+
+  for(const p of pts){
+   const wob=1+Math.sin(t*.0008+p.phase)*.008;
+   let x=p.x*wob,y=p.y*wob,z=p.z;
+
+   let x1=x*cr-z*sr;
+   let z1=x*sr+z*cr;
+   let y1=y*cxr-z1*sxr;
+   let z2=y*sxr+z1*cxr;
+
+   const depth=focal/(focal+z2+180*S);
+
+   projected.push({
+    x:cx+x1*depth,
+    y:cy+y1*depth,
+    z:z2,
+    depth,
+    p
+   });
   }
-  ctx.save();ctx.translate(x,y);
-  ctx.shadowBlur=p.layer===3?13:9;ctx.shadowColor=p.layer===3?'#fff0ad':'#ff42a8';
-  ctx.font=`${p.layer===3?'bold ':''}${p.size}px Georgia,serif`;
-  ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.globalAlpha=p.alpha*twinkle;
-  ctx.fillStyle=color;
-  ctx.fillText(phrase,0,0);
-  ctx.restore();
+
+  projected.sort((a,b)=>a.z-b.z);
+
+  for(const q of projected){
+   const p=q.p;
+   const shimmer=.72+.28*Math.sin(t*.003+p.phase);
+
+   let color;
+
+   if(p.tone>.91)
+    color=`rgba(255,244,251,${.86*shimmer})`;
+   else if(p.tone>.72)
+    color=`rgba(255,190,224,${.88*shimmer})`;
+   else if(p.tone>.38)
+    color=`rgba(255,48,157,${.9*shimmer})`;
+   else
+    color=`rgba(177,0,91,${.92*shimmer})`;
+
+   g.save();
+   g.globalAlpha=.78+.22*shimmer;
+   g.shadowBlur=(p.tone>.82?7:4)*S;
+   g.shadowColor=p.tone>.82?"#ffd8ed":"#ff168c";
+   g.fillStyle=color;
+   g.font=`${p.tone>.93?"bold ":""}${Math.max(3.2,p.size*q.depth)}px Georgia,serif`;
+   g.textAlign="center";
+   g.textBaseline="middle";
+   g.fillText(phrase,q.x,q.y);
+   g.restore();
+  }
+
+  for(const s of stars){
+   const a=s.a+rot*.18;
+   const x=cx+Math.cos(a)*s.r;
+   const y=cy+Math.sin(a)*s.r*.72;
+   const alpha=.12+.25*(.5+.5*Math.sin(t*.002+s.p));
+
+   g.fillStyle=`rgba(255,170,220,${alpha})`;
+   g.beginPath();
+   g.arc(x,y,s.s*S,0,Math.PI*2);
+   g.fill();
+  }
+
+  requestAnimationFrame(frame);
  }
- // floating glints around the bloom
- for(let i=0;i<28;i++){
-  const a=i*2.399+time*.12,r=(118+12*Math.sin(time+i))*scale;
-  const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.78;
-  ctx.beginPath();ctx.arc(x,y,1+((i%3)*.45),0,Math.PI*2);
-  ctx.fillStyle=`rgba(255,210,237,${.25+.35*(.5+.5*Math.sin(time*2+i))})`;ctx.fill();
- }
- requestAnimationFrame(draw);
-}
-document.getElementById('again').addEventListener('click',()=>{start=performance.now();});
-addEventListener('resize',resize);resize();requestAnimationFrame(draw);
+
+ addEventListener('resize',resize,{passive:true});
+ resize();
+ requestAnimationFrame(frame);
 })();
 </script>
 </body>
