@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#08030b">
+<title>Азалия — я люблю тебя</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08030b;color:#fff;font-family:Georgia,serif}
+body{background:radial-gradient(ellipse at 50% 43%,#35102b 0%,#160817 42%,#08030b 78%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.52) 100%)}
+.ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 30px) 18px calc(env(safe-area-inset-bottom) + 24px);pointer-events:none;text-align:center}
+h1{font-size:clamp(25px,7vw,38px);font-weight:normal;letter-spacing:.08em;margin:0;color:#ffe3f1;text-shadow:0 0 18px #ff5bb5,0 0 38px #d21a80}
+.sub{margin-top:9px;font:11px/1.5 system-ui,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:#eabbd6;opacity:.8}
+.bottom{font:13px system-ui,sans-serif;letter-spacing:.06em;color:#f4c9df;text-shadow:0 0 12px #ff4ba8;opacity:.9}
+button{pointer-events:auto;border:1px solid rgba(255,190,224,.55);border-radius:999px;background:rgba(91,16,65,.36);color:#ffe7f3;padding:12px 23px;font:13px system-ui,sans-serif;letter-spacing:.08em;margin-top:13px;backdrop-filter:blur(8px)}
+button:active{transform:scale(.97)}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas><div class="vignette"></div>
+<div class="ui">
+  <div><h1>Азалия</h1><div class="sub">маленький цветок для тебя</div></div>
+  <div class="bottom">я люблю тебя <br><button id="again">РАСКРЫТЬ ЦВЕТОК ЕЩЁ РАЗ</button></div>
+</div>
+<script>
+(() => {
+const tg=window.Telegram?.WebApp;
+if(tg){tg.ready();try{tg.expand();tg.setHeaderColor('#160817');tg.setBackgroundColor('#08030b');}catch(e){}}
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d');
+let w,h,dpr,particles=[],start=performance.now(),burst=0;
+const phrase='я люблю тебя';
+function resize(){
+ dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;
+ canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+ ctx.setTransform(dpr,0,0,dpr,0,0);makeFlower();
+}
+function makeFlower(){
+ particles=[];
+ const cx=w/2,cy=h*.51,scale=Math.min(w/390,h/690)*1.0;
+ // Five broad, softly pointed azalea petals, with overlapping layers.
+ const petals=5;
+ for(let layer=0;layer<3;layer++){
+  const count=layer===0?620:layer===1?420:260;
+  for(let i=0;i<count;i++){
+   const p=i/count, petal=Math.floor(Math.random()*petals);
+   const a=(petal/petals)*Math.PI*2-Math.PI/2;
+   const t=Math.sqrt(Math.random());
+   const spread=(Math.random()-.5)*.88;
+   const ang=a+spread;
+   const len=(82+layer*16)*scale*t;
+   const side=Math.sin(spread)*len*.72;
+   const x=cx+Math.cos(ang)*len + Math.cos(a+Math.PI/2)*side;
+   const y=cy+Math.sin(ang)*len*.72 + Math.sin(a+Math.PI/2)*side;
+   // Pull the outer edge into a gentle scalloped petal tip.
+   const dx=x-cx,dy=y-cy;
+   particles.push({x,y,ox:x,oy:y,phase:Math.random()*6.28,
+    size:9+Math.random()*2.2,layer,dx,dy,
+    hue:Math.random()*24,alpha:.64+Math.random()*.36});
+  }
+ }
+ // Bright center and a few fine pollen sparks.
+ for(let i=0;i<130;i++){
+  const a=Math.random()*Math.PI*2,r=Math.random()*23*scale;
+  const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;
+  particles.push({x,y,ox:x,oy:y,phase:Math.random()*6.28,size:9+Math.random()*2,layer:3,hue:35+Math.random()*18,alpha:.8+Math.random()*.2});
+ }
+}
+function draw(now){
+ const time=(now-start)/1000;
+ ctx.clearRect(0,0,w,h);
+ const cx=w/2,cy=h*.51,scale=Math.min(w/390,h/690);
+ // soft luminous halo
+ const halo=ctx.createRadialGradient(cx,cy,4,cx,cy,190*scale);
+ halo.addColorStop(0,'rgba(255,95,181,.18)');halo.addColorStop(1,'rgba(255,30,140,0)');
+ ctx.fillStyle=halo;ctx.fillRect(0,0,w,h);
+ for(const p of particles){
+  const pulse=1+Math.sin(time*2.1+p.phase)*.055;
+  const rot=Math.sin(time*.32)*.055;
+  const x=cx+(p.dx*Math.cos(rot)-p.dy*Math.sin(rot))*pulse;
+  const y=cy+(p.dx*Math.sin(rot)+p.dy*Math.cos(rot))*pulse;
+  const twinkle=.72+.28*Math.sin(time*3+p.phase);
+  let color;
+  if(p.layer===3) color=`rgba(255,239,174,${p.alpha*twinkle})`;
+  else {
+   const light= p.layer===0? '#ff9bcf' : p.layer===1?'#ff65b1':'#ed3c99';
+   color=light;
+  }
+  ctx.save();ctx.translate(x,y);
+  ctx.shadowBlur=p.layer===3?13:9;ctx.shadowColor=p.layer===3?'#fff0ad':'#ff42a8';
+  ctx.font=`${p.layer===3?'bold ':''}${p.size}px Georgia,serif`;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.globalAlpha=p.alpha*twinkle;
+  ctx.fillStyle=color;
+  ctx.fillText(phrase,0,0);
+  ctx.restore();
+ }
+ // floating glints around the bloom
+ for(let i=0;i<28;i++){
+  const a=i*2.399+time*.12,r=(118+12*Math.sin(time+i))*scale;
+  const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.78;
+  ctx.beginPath();ctx.arc(x,y,1+((i%3)*.45),0,Math.PI*2);
+  ctx.fillStyle=`rgba(255,210,237,${.25+.35*(.5+.5*Math.sin(time*2+i))})`;ctx.fill();
+ }
+ requestAnimationFrame(draw);
+}
+document.getElementById('again').addEventListener('click',()=>{start=performance.now();});
+addEventListener('resize',resize);resize();requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
