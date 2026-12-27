@@ -2,273 +2,276 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<title>Азалия ❤️</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Я люблю тебя</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{
- width:100%;height:100%;
- overflow:hidden;background:#000;
-}
-canvas{
- width:100%;height:100%;
- display:block;
-}
+html,body{width:100%;height:100%;overflow:hidden;background:#030105}
+canvas{display:block;width:100%;height:100%}
 </style>
 </head>
-
 <body>
 <canvas id="flower"></canvas>
-
 <script>
-(() => {
- const tg=window.Telegram?.WebApp;
- if(tg){
-  tg.ready();
-  tg.expand();
-  try{
-   tg.setBackgroundColor("#000000");
-   tg.setHeaderColor("#000000");
-  }catch(e){}
- }
+const canvas=document.getElementById("flower");
+const ctx=canvas.getContext("2d",{alpha:false});
+let W,H,DPR,art,artCtx;
+let particles=[];
+let start=performance.now();
 
- const canvas=document.getElementById("flower");
- const ctx=canvas.getContext("2d");
- const phrase="я люблю тебя";
+const phrase="я люблю тебя";
+const TAU=Math.PI*2;
 
- let W,H,D,S;
- let petals=[];
- let particles=[];
- let start=performance.now();
- let last=0;
+function resize(){
+  W=innerWidth; H=innerHeight;
+  DPR=Math.min(devicePixelRatio||1,1.5);
+  canvas.width=Math.round(W*DPR);
+  canvas.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  buildFlower();
+}
+addEventListener("resize",resize);
 
- const rand=(a,b)=>a+Math.random()*(b-a);
- const clamp=(v)=>Math.max(0,Math.min(1,v));
- const ease=t=>{
-  t=clamp(t);
-  return t*t*(3-2*t);
- };
+function smooth(t){return t*t*(3-2*t)}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function mix(a,b,t){return a+(b-a)*t}
 
- // СОЗДАНИЕ ЛЕПЕСТКА
- function createPetal(index){
-  const c=document.createElement("canvas");
-  c.width=320;
-  c.height=380;
-  const p=c.getContext("2d");
+/* Форма одного лепестка — вытянутая, волнистая,
+   с широкой раскрытой верхушкой и узким основанием. */
+function petalPoint(u,v,L,spread,bend){
+  const width=spread*Math.pow(Math.sin(Math.PI*u),0.72)*
+    (0.72+0.38*u);
+  const center=bend*Math.sin(u*Math.PI)*u;
+  const x=u*L;
+  const y=center+v*width;
+  const dome=0.20*Math.sin(Math.PI*u)*(1-v*v);
+  const curl=0.10*u*u + 0.045*Math.sin(v*Math.PI)*u;
+  return {x,y,z:dome+curl};
+}
 
-  const path=new Path2D();
-  path.moveTo(160,365);
-  path.bezierCurveTo(45,285,5,145,48,65);
-  path.bezierCurveTo(75,5,245,5,272,65);
-  path.bezierCurveTo(315,145,275,285,160,365);
-  path.closePath();
+/* Небольшая перспектива и наклон лепестка */
+function project(p,angle,tilt,depth,cx,cy,scale){
+  const ca=Math.cos(angle),sa=Math.sin(angle);
+  const x=p.x*ca-p.y*sa;
+  const y=p.x*sa+p.y*ca;
+  const yy=y*Math.cos(tilt)-p.z*Math.sin(tilt);
+  const zz=y*Math.sin(tilt)+p.z*Math.cos(tilt)+depth;
+  const perspective=1/(1+zz*0.00055);
+  return {
+    x:cx+x*scale*perspective,
+    y:cy+yy*scale*perspective,
+    z:zz
+  };
+}
 
-  const colors=[
-   ["#ffb4dc","#fa55ad","#a90059"],
-   ["#ffd0e9","#ff75bd","#b50062"],
-   ["#ff91c9","#ec3698","#78003f"],
-   ["#ffc1e1","#ff4eaa","#a90055"],
-   ["#ffa4d2","#ed3c99","#830047"]
+function pathPetal(c,opts){
+  const {angle,tilt,L,spread,bend,cx,cy,scale}=opts;
+  const steps=34;
+  c.beginPath();
+  for(let i=0;i<=steps;i++){
+    const u=i/steps;
+    const p=project(petalPoint(u,-1,L,spread,bend),angle,tilt,0,cx,cy,scale);
+    if(i===0)c.moveTo(p.x,p.y); else c.lineTo(p.x,p.y);
+  }
+  for(let i=steps;i>=0;i--){
+    const u=i/steps;
+    const p=project(petalPoint(u,1,L,spread,bend),angle,tilt,0,cx,cy,scale);
+    c.lineTo(p.x,p.y);
+  }
+  c.closePath();
+}
+
+function drawPetal(c,o){
+  const {angle,tilt,L,spread,bend,cx,cy,scale,index}=o;
+  c.save();
+  pathPetal(c,o);
+  c.clip();
+
+  // Текстовые строки изгибаются вместе с поверхностью лепестка.
+  const rows=27;
+  for(let r=0;r<rows;r++){
+    const v=-0.94+r/(rows-1)*1.88;
+    const edge=Math.abs(v);
+    const alpha=0.95-edge*0.28;
+    const fontSize=clamp(scale*0.020,7,12);
+    c.font=`600 ${fontSize}px Georgia, serif`;
+    c.textAlign="center";
+    c.textBaseline="middle";
+
+    // Текст располагается вдоль лепестка, а не печатается
+    // поверх сплошной розовой заливки.
+    const count=25;
+    for(let k=0;k<count;k++){
+      const u=0.045+k*0.038;
+      if(u>0.985)continue;
+      const p=project(
+        petalPoint(u,v,L,spread,bend),
+        angle,tilt,0,cx,cy,scale
+      );
+      const light=clamp(0.75+0.25*Math.sin(u*5+v*2),0.45,1);
+      const pink= index%2===0 ? [255,170,220] : [255,125,194];
+      c.fillStyle=`rgba(${pink[0]},${pink[1]},${pink[2]},${alpha*light})`;
+      c.shadowColor="rgba(255,65,170,.55)";
+      c.shadowBlur=2.2;
+      c.fillText(phrase,p.x,p.y);
+    }
+  }
+  c.restore();
+
+  // Тонкий контур подчёркивает форму, не заливая лепесток.
+  c.save();
+  pathPetal(c,o);
+  c.strokeStyle="rgba(255,126,200,.42)";
+  c.lineWidth=Math.max(0.7,scale*.0018);
+  c.shadowColor="#ff4eae";
+  c.shadowBlur=12;
+  c.stroke();
+  c.restore();
+
+  // Центральная жилка — тоже из повторяющегося текста.
+  c.save();
+  c.font=`600 ${clamp(scale*.018,7,10)}px Georgia,serif`;
+  c.textAlign="center";
+  for(let k=3;k<19;k++){
+    const u=k/21;
+    const p=project(petalPoint(u,0,L,spread,bend),angle,tilt,0,cx,cy,scale);
+    c.fillStyle="rgba(255,220,241,.42)";
+    c.fillText("я люблю тебя",p.x,p.y);
+  }
+  c.restore();
+}
+
+function buildFlower(){
+  art=document.createElement("canvas");
+  art.width=Math.round(W*DPR);
+  art.height=Math.round(H*DPR);
+  artCtx=art.getContext("2d");
+  const c=artCtx;
+  c.setTransform(DPR,0,0,DPR,0,0);
+  c.fillStyle="#030105";
+  c.fillRect(0,0,W,H);
+
+  const scale=Math.min(W,H)*0.43;
+  const cx=W*.5, cy=H*.49;
+
+  // Пять природно раскрытых лепестков азалии.
+  // Они различаются длиной, наклоном и изгибом.
+  const petals=[
+    {a:-Math.PI/2,L:1.04,s:.42,b:-.055,t:-.20,d:20},
+    {a:-.24,L:1.10,s:.39,b:.075,t:.12,d:10},
+    {a:.94,L:.96,s:.43,b:-.09,t:-.13,d:0},
+    {a:2.08,L:1.03,s:.40,b:.10,t:.19,d:12},
+    {a:3.18,L:.92,s:.46,b:-.06,t:-.08,d:22}
   ];
 
-  const palette=colors[index];
-  const gradient=p.createLinearGradient(0,0,0,370);
+  // Сначала дальние лепестки, затем передние.
+  petals.sort((a,b)=>a.d-b.d);
+  petals.forEach((p,i)=>{
+  drawPetal(c,{
+  angle:p.a,tilt:p.t,L:p.L,
+  spread:p.s,bend:p.b,
+  cx,cy,scale,index:i
+});
+    });
+  });
 
-  gradient.addColorStop(0,palette[0]);
-  gradient.addColorStop(.48,palette[1]);
-  gradient.addColorStop(1,palette[2]);
-
-  p.save();
-  p.shadowColor="#ff168e";
-  p.shadowBlur=22;
-  p.fillStyle=gradient;
-  p.fill(path);
-  p.restore();
-
-  p.save();
-  p.clip(path);
-
-  const shine=p.createRadialGradient(160,100,5,160,180,210);
-  shine.addColorStop(0,"rgba(255,255,255,.35)");
-  shine.addColorStop(.5,"rgba(255,180,220,.08)");
-  shine.addColorStop(1,"rgba(40,0,30,.3)");
-
-  p.fillStyle=shine;
-  p.fillRect(0,0,320,380);
-
-  // ТЕКСТОВАЯ ТЕКСТУРА
-  p.textAlign="center";
-  p.textBaseline="middle";
-
-  for(let y=35;y<355;y+=11){
-   for(let x=25;x<300;x+=48){
-    if(!p.isPointInPath(path,x,y))continue;
-
-    const edge=Math.abs(x-160)/160;
-    const alpha=.55+(1-edge)*.35;
-
-    p.globalAlpha=alpha;
-    p.font="bold 7px Georgia";
-    p.fillStyle=Math.random()>.75?"#fff1f8":"#ffffff";
-    p.fillText(phrase,x,y);
-   }
+  // Нежные тонкие нити между основаниями лепестков
+  // связывают их в единый цветок.
+  c.save();
+  for(let i=0;i<5;i++){
+    const a=i*TAU/5-.5;
+    const x=cx+Math.cos(a)*scale*.13;
+    const y=cy+Math.sin(a)*scale*.13;
+    c.beginPath();
+    c.moveTo(cx,cy);
+    c.quadraticCurveTo(
+      cx+Math.cos(a+.35)*scale*.12,
+      cy+Math.sin(a+.35)*scale*.12,x,y
+    );
+    c.strokeStyle="rgba(255,155,215,.3)";
+    c.lineWidth=1;
+    c.stroke();
   }
+  c.restore();
 
-  // ПРОЖИЛКИ
-  p.globalAlpha=.2;
-  for(let i=-4;i<=4;i++){
-   p.beginPath();
-   p.moveTo(160,360);
-   p.quadraticCurveTo(160+i*20,180,160+i*28,30);
-   p.strokeStyle="#fff";
-   p.lineWidth=1;
-   p.stroke();
-  }
+  // Светящийся центр — маленький, чтобы не перекрывать лепестки.
+  const glow=c.createRadialGradient(cx,cy,0,cx,cy,scale*.13);
+  glow.addColorStop(0,"rgba(255,245,255,.98)");
+  glow.addColorStop(.12,"rgba(255,145,215,.8)");
+  glow.addColorStop(.42,"rgba(255,55,165,.22)");
+  glow.addColorStop(1,"rgba(255,30,140,0)");
+  c.fillStyle=glow;
+  c.beginPath();
+  c.arc(cx,cy,scale*.13,0,TAU);
+  c.fill();
 
-  p.restore();
+  // Мягкое общее свечение вокруг цветка.
+  c.save();
+  c.globalCompositeOperation="screen";
+  const halo=c.createRadialGradient(cx,cy,scale*.2,cx,cy,scale*1.35);
+  halo.addColorStop(0,"rgba(255,40,150,.045)");
+  halo.addColorStop(.65,"rgba(255,25,130,.025)");
+  halo.addColorStop(1,"rgba(255,20,120,0)");
+  c.fillStyle=halo;
+  c.fillRect(0,0,W,H);
+  c.restore();
+}
 
-  p.strokeStyle="rgba(255,220,245,.5)";
-  p.lineWidth=1.5;
-  p.stroke(path);
-
-  return c;
- }
-
- function build(){
-  petals=[];
+function makeParticles(){
   particles=[];
-
-  for(let i=0;i<5;i++){
-   petals.push(createPetal(i));
+  for(let i=0;i<38;i++){
+    particles.push({
+      a:Math.random()*TAU,
+      r:.18+Math.random()*.95,
+      speed:.12+Math.random()*.28,
+      size:.5+Math.random()*1.7,
+      phase:Math.random()*TAU
+    });
   }
+}
 
-  for(let i=0;i<100;i++){
-   particles.push({
-    angle:rand(0,Math.PI*2),
-    radius:rand(130,250),
-    speed:rand(.08,.2),
-    size:rand(.5,1.8),
-    phase:rand(0,6.28)
-   });
-  }
- }
-
- function resize(){
-  D=Math.min(devicePixelRatio||1,1.5);
-  W=innerWidth;
-  H=innerHeight;
-
-  canvas.width=W*D;
-  canvas.height=H*D;
-
-  ctx.setTransform(D,0,0,D,0,0);
-
-  S=Math.min(W/390,H/720)*.9;
-  build();
- }
-
- function draw(time){
-  const elapsed=(time-start)/1000;
-  const dt=Math.min(.04,(time-last)/1000||.016);
-  last=time;
-
-  ctx.fillStyle="#000";
+function frame(now){
+  const t=(now-start)/1000;
+  ctx.fillStyle="#030105";
   ctx.fillRect(0,0,W,H);
 
-  const cx=W/2;
-  const cy=H*.51;
-
-  // РАСКРЫТИЕ ЦВЕТКА
-  const bloom=ease(elapsed/4);
-
-  // СВЕЧЕНИЕ
-  const glow=ctx.createRadialGradient(cx,cy,2,cx,cy,240*S);
-
-  glow.addColorStop(0,`rgba(255,35,145,${.2*bloom})`);
-  glow.addColorStop(.5,`rgba(180,0,90,${.08*bloom})`);
-  glow.addColorStop(1,"rgba(0,0,0,0)");
-
-  ctx.fillStyle=glow;
-  ctx.fillRect(0,0,W,H);
-
-  // ПЯТЬ РАСКРЫВАЮЩИХСЯ ЛЕПЕСТКОВ
-  for(let i=0;i<5;i++){
-
-   const delay=i*.13;
-   const open=ease((elapsed-delay)/3.2);
-
-   const angle=-Math.PI/2+i*Math.PI*2/5;
-
-   const rotation=angle+
-    Math.sin(elapsed*.8+i)*.012*open;
-
-   const scaleX=(.12+.88*open)*S;
-   const scaleY=(.48+.52*open)*S;
-
-   const breathing=1+Math.sin(elapsed*1.3)*.009;
-
-   ctx.save();
-
-   ctx.translate(cx,cy);
-   ctx.rotate(rotation);
-   ctx.scale(scaleX*breathing,scaleY);
-
-   ctx.drawImage(petals[i],-160,-365);
-
-   ctx.restore();
-  }
-
-  // СЕРДЦЕ ЦВЕТКА
-  const heart=ease((elapsed-1.5)/1.5);
-
+  // Плавное появление цветка.
+  const reveal=smooth(clamp(t/2.5,0,1));
   ctx.save();
-  ctx.globalAlpha=heart;
-
-  const center=ctx.createRadialGradient(cx,cy,1,cx,cy,42*S);
-
-  center.addColorStop(0,"#fff9ed");
-  center.addColorStop(.2,"#ffd1e9");
-  center.addColorStop(.5,"rgba(255,40,150,.7)");
-  center.addColorStop(1,"rgba(255,0,120,0)");
-
-  ctx.fillStyle=center;
-  ctx.beginPath();
-  ctx.arc(cx,cy,42*S,0,Math.PI*2);
-  ctx.fill();
-
+  ctx.globalAlpha=reveal;
+  ctx.drawImage(art,0,0,W,H);
   ctx.restore();
 
-  // ЛЕТЯЩИЕ ЧАСТИЦЫ
-  for(const particle of particles){
+  // Деликатное дыхание света, без перерисовки лепестков.
+  const pulse=.5+.5*Math.sin(t*1.15);
+  const cx=W*.5,cy=H*.49;
+  const radius=Math.min(W,H)*(.39+.012*pulse);
+  const g=ctx.createRadialGradient(cx,cy,0,cx,cy,radius);
+  g.addColorStop(0,`rgba(255,80,175,${.055+.025*pulse})`);
+  g.addColorStop(1,"rgba(255,30,140,0)");
+  ctx.fillStyle=g;
+  ctx.fillRect(0,0,W,H);
 
-   const a=particle.angle+elapsed*particle.speed;
-   const r=particle.radius*S;
-
-   const x=cx+Math.cos(a)*r;
-   const y=cy+Math.sin(a)*r*.75;
-
-   const opacity=.25+
-    .55*(.5+.5*Math.sin(elapsed*2+particle.phase));
-
-   ctx.fillStyle=`rgba(255,180,225,${opacity*bloom})`;
-
-   ctx.beginPath();
-   ctx.arc(x,y,particle.size*S,0,Math.PI*2);
-   ctx.fill();
+  // Медленно парящие световые пылинки.
+  for(const p of particles){
+    const a=p.a+t*p.speed*.12;
+    const x=cx+Math.cos(a)*radius*p.r;
+    const y=cy+Math.sin(a)*radius*p.r*.72;
+    const alpha=.18+.35*(.5+.5*Math.sin(t*1.7+p.phase));
+    ctx.beginPath();
+    ctx.arc(x,y,p.size,0,TAU);
+    ctx.fillStyle=`rgba(255,190,230,${alpha})`;
+    ctx.shadowColor="#ff66bb";
+    ctx.shadowBlur=8;
+    ctx.fill();
   }
+  ctx.shadowBlur=0;
+  requestAnimationFrame(frame);
+}
 
-  requestAnimationFrame(draw);
- }
-
- window.addEventListener("resize",resize);
-
- resize();
- requestAnimationFrame(draw);
-
-})();
+resize();
+makeParticles();
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
