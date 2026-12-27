@@ -20,34 +20,33 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 const phrase = 'я люблю тебя';
 function makeTextTexture(){
   const c=document.createElement('canvas');
-  c.width=1024; c.height=512;
+  c.width=1536; c.height=768;
   const g=c.getContext('2d');
   g.clearRect(0,0,c.width,c.height);
   g.textAlign='left'; g.textBaseline='middle';
-  const rows=15;
+  const rows=12;
   for(let r=0;r<rows;r++){
-    const y=18+r*34;
+    const y=28+r*61;
     const shift=(r%2)*-90;
     const grad=g.createLinearGradient(0,y,1024,y+8);
     grad.addColorStop(0,'rgba(255,145,205,.78)');
     grad.addColorStop(.28,'rgba(255,218,241,.98)');
     grad.addColorStop(.58,'rgba(255,95,178,.9)');
     grad.addColorStop(1,'rgba(255,170,218,.78)');
-    g.font='bold 27px Georgia, serif';
+    g.font='bold 43px Georgia, serif';
     g.fillStyle=grad;
     g.shadowColor='rgba(255,55,155,.55)';
     g.shadowBlur=5;
-    for(let x=-250+shift;x<1250;x+=245){
+    for(let x=-300+shift;x<1800;x+=365){
       g.fillText(phrase,x,y);
-      g.fillText(phrase,x+125,y+1);
     }
   }
   // Fine luminous threads between text rows help the petal read as a curved surface.
   g.shadowBlur=0;
-  for(let y=8;y<512;y+=34){
+  for(let y=14;y<768;y+=61){
     g.strokeStyle='rgba(255,135,200,.10)';
     g.lineWidth=1;
-    g.beginPath();g.moveTo(0,y);g.quadraticCurveTo(512,y+7,1024,y-2);g.stroke();
+    g.beginPath();g.moveTo(0,y);g.quadraticCurveTo(768,y+10,1536,y-3);g.stroke();
   }
   const tex=new THREE.CanvasTexture(c);
   tex.colorSpace=THREE.SRGBColorSpace;
@@ -98,8 +97,8 @@ function makePetalGeometry(p){
 const scene=new THREE.Scene();
 scene.background=new THREE.Color('#030106');
 scene.fog=new THREE.FogExp2('#030106',.035);
-const camera=new THREE.PerspectiveCamera(37,innerWidth/innerHeight,.1,80);
-camera.position.set(0,4.6,7.7);camera.lookAt(0,.22,0);
+const camera=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,.1,80);
+camera.position.set(0,3.15,6.25);camera.lookAt(0,-.18,0);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
 renderer.setSize(innerWidth,innerHeight);
@@ -118,7 +117,7 @@ const petalMaterial=new THREE.MeshStandardMaterial({
   map:textTexture, color:0xffffff, roughness:.72, metalness:.02,
   transparent:true, alphaTest:.035, side:THREE.DoubleSide,
   emissive:new THREE.Color(0x5b082e), emissiveMap:textTexture,
-  emissiveIntensity:.42, depthWrite:true
+  emissiveIntensity:.58, depthWrite:true
 });
 
 // Layers are deliberately staggered, like overlapping rose petals.
@@ -155,12 +154,108 @@ hg.fillStyle=heartGrad;hg.beginPath();hg.arc(0,0,245,0,Math.PI*2);hg.fill();
 for(let i=0;i<52;i++){
   const t=i/52,a=t*Math.PI*2*3.2,r=18+t*185;
   hg.save();hg.translate(Math.cos(a)*r,Math.sin(a)*r*.75);hg.rotate(a+Math.PI/2);
-  hg.font='bold 19px Georgia';hg.fillStyle=`rgba(255,${105+t*110},${180+t*65},${.45+t*.5})`;
+  hg.font='bold 23px Georgia';hg.fillStyle=`rgba(255,${105+t*110},${180+t*65},${.45+t*.5})`;
   hg.fillText(phrase[i%phrase.length],-25,0);hg.restore();
 }
 const heartTex=new THREE.CanvasTexture(heartCanvas);heartTex.colorSpace=THREE.SRGBColorSpace;
 const heart=new THREE.Mesh(new THREE.CircleGeometry(.34,64),new THREE.MeshBasicMaterial({map:heartTex,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
 heart.rotation.x=-Math.PI/2;heart.position.y=.46;flower.add(heart);
+
+// ------------------------------------------------------------
+// СТЕБЕЛЬ, ЛИСТЬЯ И ШИПЫ — часть цельной композиции
+// ------------------------------------------------------------
+const stemGroup = new THREE.Group();
+flower.add(stemGroup);
+
+const stemCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0,.08,0),
+  new THREE.Vector3(-.035,-.62,.015),
+  new THREE.Vector3(.11,-1.35,.02),
+  new THREE.Vector3(.18,-2.12,-.015),
+  new THREE.Vector3(.10,-2.95,-.04)
+]);
+const stemGeo = new THREE.TubeGeometry(stemCurve,64,.052,10,false);
+const stemMat = new THREE.MeshStandardMaterial({
+  color:0x286b3d, roughness:.78, metalness:0,
+  emissive:0x071b0c, emissiveIntensity:.18
+});
+const stem = new THREE.Mesh(stemGeo,stemMat);
+stemGroup.add(stem);
+
+// Slightly raised central ridge catches the light like a real stem.
+const ridgeCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-.012,.03,.035),
+  new THREE.Vector3(-.035,-.62,.055),
+  new THREE.Vector3(.105,-1.35,.06),
+  new THREE.Vector3(.175,-2.12,.025),
+  new THREE.Vector3(.095,-2.92,0)
+]);
+const ridge = new THREE.Mesh(
+  new THREE.TubeGeometry(ridgeCurve,48,.012,6,false),
+  new THREE.MeshStandardMaterial({color:0x70a95a,roughness:.62})
+);
+stemGroup.add(ridge);
+
+function makeLeafGeometry(length,width){
+  const U=28,V=12,positions=[],uvs=[],indices=[];
+  for(let i=0;i<=U;i++){
+    const u=i/U;
+    const half=width*Math.pow(Math.sin(Math.PI*u),.82)*(.72+.28*u);
+    for(let j=0;j<=V;j++){
+      const v=-1+2*j/V;
+      const x=length*u;
+      const z=v*half;
+      const y=.13*Math.sin(Math.PI*u)*(1-v*v)+.035*u;
+      positions.push(x,y,z);
+      uvs.push(u,(v+1)/2);
+    }
+  }
+  for(let i=0;i<U;i++)for(let j=0;j<V;j++){
+    const a=i*(V+1)+j,b=a+V+1;
+    indices.push(a,b,a+1,b,b+1,a+1);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  g.setIndex(indices);g.computeVertexNormals();
+  return g;
+}
+
+const leafMat=new THREE.MeshStandardMaterial({
+  color:0x397c48,roughness:.74,side:THREE.DoubleSide,
+  emissive:0x07180a,emissiveIntensity:.12
+});
+const veinMat=new THREE.MeshStandardMaterial({color:0x8ebd70,roughness:.8});
+function addLeaf(y,angle,length,width){
+  const group=new THREE.Group();
+  group.position.set(y< -1.7?.16:.04,y,.015);
+  group.rotation.y=angle;
+  group.rotation.z=angle>0?.20:-.18;
+  const leaf=new THREE.Mesh(makeLeafGeometry(length,width),leafMat);
+  group.add(leaf);
+  const veinCurve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0,.012,0),
+    new THREE.Vector3(length*.32,.105,0),
+    new THREE.Vector3(length*.68,.105,0),
+    new THREE.Vector3(length,.025,0)
+  ]);
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(veinCurve,24,.009,5,false),veinMat));
+  stemGroup.add(group);
+  return group;
+}
+const leaves=[
+  addLeaf(-1.02,-.62,1.05,.31),
+  addLeaf(-1.82,2.55,.91,.27)
+];
+
+const thornMat=new THREE.MeshStandardMaterial({color:0x477c43,roughness:.8});
+for(let i=0;i<5;i++){
+  const y=-.48-i*.47;
+  const thorn=new THREE.Mesh(new THREE.ConeGeometry(.055,.22,7),thornMat);
+  thorn.position.set(.035+Math.sin(i*.8)*.08,y,.035);
+  thorn.rotation.z=-.85+(i%2)*.5;
+  stemGroup.add(thorn);
+}
 
 // Tiny glowing pollen / stars.
 const starPositions=[];
@@ -180,32 +275,50 @@ const glowTex=new THREE.CanvasTexture(glowCanvas);
 const glow=new THREE.Mesh(new THREE.PlaneGeometry(4.9,4.9),new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
 glow.rotation.x=-Math.PI/2;glow.position.y=-.035;scene.add(glow);
 
-// Animation: one continuous gentle turn and breathing; geometry is not rebuilt.
+// Animation: the bud opens layer by layer, then gently breathes.
 const clock=new THREE.Clock();
 const status=document.getElementById('status');
-setTimeout(()=>status.classList.add('show'),1800);
+setTimeout(()=>status.classList.add('show'),2200);
+const petalRest=petalMeshes.map(({mesh})=>({
+  scale:mesh.scale.clone(), rotZ:mesh.rotation.z
+}));
+function smoothstep(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
 function animate(){
   requestAnimationFrame(animate);
   const t=clock.getElapsedTime();
-  const intro=Math.min(1,t/2.4);
-  const ease=1-Math.pow(1-intro,3);
-  flower.scale.setScalar(ease*(1+.012*Math.sin(t*1.15)));
-  flower.rotation.y=.10*Math.sin(t*.20);
-  flower.rotation.x=.035*Math.sin(t*.16);
-  petalMeshes.forEach(({mesh,li,i,baseRot})=>{
-    mesh.rotation.y=baseRot+.012*Math.sin(t*.55+i*.8+li);
+  const openDuration=5.2;
+  petalMeshes.forEach(({mesh,li,i,baseRot},index)=>{
+    // Outer petals unfold first; inner petals follow to reveal the heart.
+    const delay=[.15,.55,1.0,1.45,1.85][li]||0;
+    const progress=smoothstep((t-delay)/Math.max(.8,openDuration-delay));
+    const closed=.20+li*.035;
+    const rest=petalRest[index];
+    const breathing=1+.008*Math.sin(t*.9+i*.45+li);
+    mesh.scale.set(
+      (closed+(1-closed)*progress)*breathing,
+      (.68+.32*progress)*breathing,
+      (.48+.52*progress)*breathing
+    );
+    mesh.rotation.z=rest.rotZ+(1-progress)*(.20+li*.025);
+    mesh.rotation.y=baseRot+.009*Math.sin(t*.48+i*.7+li);
   });
-  heart.rotation.z=t*.025;
-  stars.rotation.y=t*.008;
+  const bloom=smoothstep(t/6.2);
+  flower.scale.setScalar((.88+.12*bloom)*(1+.009*Math.sin(t*1.0)));
+  flower.rotation.y=.055*Math.sin(t*.22);
+  flower.rotation.x=.018*Math.sin(t*.18);
+  stemGroup.rotation.z=.018*Math.sin(t*.7)*bloom;
+  leaves.forEach((leaf,i)=>{leaf.rotation.z=(i===0?.20:-.18)+.025*Math.sin(t*.65+i)*bloom;});
+  heart.rotation.z=t*.018;
+  stars.rotation.y=t*.006;
   renderer.render(scene,camera);
 }
 animate();
 
 function resize(){
   camera.aspect=innerWidth/innerHeight;
-  camera.fov=innerWidth<600?39:37;
-  camera.position.set(0,4.6,7.7);
-  camera.lookAt(0,.22,0);
+  camera.fov=innerWidth<600?32:30;
+  camera.position.set(0,3.15,6.25);
+  camera.lookAt(0,-.18,0);
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
   renderer.setSize(innerWidth,innerHeight);
